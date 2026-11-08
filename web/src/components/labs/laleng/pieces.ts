@@ -34,8 +34,6 @@ export type PieceGeometries = Record<ToppingId, THREE.BufferGeometry>;
 
 interface Piece {
   kind: ToppingId;
-  /** which portion it came with: -1 for a handful dropped by hand */
-  portion: number;
   flatX: number;
   flatY: number;
   rest: number;
@@ -176,10 +174,9 @@ export class Toppings {
     this.group.add(this.filling);
   }
 
-  private blank(kind: ToppingId, portion: number): Piece {
+  private blank(kind: ToppingId): Piece {
     return {
       kind,
-      portion,
       flatX: 0,
       flatY: 0,
       rest: TOPPING_BY_ID[kind].rest,
@@ -223,7 +220,6 @@ export class Toppings {
    */
   addPortion(
     kind: ToppingId,
-    portion: number,
     slots: readonly Slot[],
     fromX: number,
     fromY: number,
@@ -234,7 +230,7 @@ export class Toppings {
     for (let i = 0; i < count; i++) {
       const slot = slots[i];
       const [flatX, flatY] = place(slot);
-      const piece = this.blank(kind, portion);
+      const piece = this.blank(kind);
       piece.flatX = flatX;
       piece.flatY = flatY;
       piece.spin = slot.spin;
@@ -251,12 +247,13 @@ export class Toppings {
     }
   }
 
-  /** Sends a portion back where it came from. */
-  removePortion(kind: ToppingId, portion: number, backX: number, backY: number, instant: boolean) {
+  /** Sends every piece of a kind back where it came from: ringed portions and dropped handfuls alike. */
+  removeKind(kind: ToppingId, backX: number, backY: number, instant: boolean) {
     let index = 0;
     for (const piece of this.pieces) {
-      if (piece.kind !== kind || piece.portion !== portion || piece.returning) continue;
-      this.onLand(kind, piece.flatX, piece.flatY, TOPPING_BY_ID[kind].reach, -this.shadeStrength(kind));
+      if (piece.kind !== kind || piece.returning || piece.carried) continue;
+      // Only a piece that has landed left a shade to lift; lifting one still in the air would pale its neighbours'.
+      if (piece.flight >= 1) this.onLand(kind, piece.flatX, piece.flatY, TOPPING_BY_ID[kind].reach, -this.shadeStrength(kind));
       piece.returning = true;
       piece.backX = backX + (this.random() - 0.5) * 0.2;
       piece.backY = backY + (this.random() - 0.5) * 0.2;
@@ -269,7 +266,7 @@ export class Toppings {
   /** Lifts a few pieces out of a bowl into the visitor's hand. */
   beginCarry(kind: ToppingId, x: number, y: number, count: number) {
     for (let i = 0; i < Math.min(count, this.room(kind)); i++) {
-      const piece = this.blank(kind, -1);
+      const piece = this.blank(kind);
       piece.carried = true;
       const angle = (i / count) * Math.PI * 2 + this.random();
       const spread = 0.05 + this.random() * 0.07;

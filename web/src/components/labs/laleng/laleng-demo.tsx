@@ -170,7 +170,16 @@ html:has(.ll-root), html:has(.ll-root) body {
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
-.ll-root[data-phase="done"] .ll-hit { cursor: grab; }
+/* The finished cone stands off to one side of the griddle, so in the last step the whole counter turns it. */
+.ll-root[data-phase="done"] .ll-hit {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  border-radius: 0;
+  cursor: grab;
+}
 @media (pointer: fine) {
   .ll-root[data-tool="on"] .ll-hit { cursor: none; }
 }
@@ -862,7 +871,9 @@ export function LalengDemo() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<LalengEngine | null>(null);
   const phaseRef = useRef<Phase>("intro");
-  const dragRef = useRef<{ id: ToppingId; startX: number; startY: number; carrying: boolean } | null>(null);
+  const dragRef = useRef<{ id: ToppingId; pointerId: number; startX: number; startY: number; carrying: boolean } | null>(null);
+  /** the finger or mouse that owns the griddle's gesture, so a second finger cannot steer or end it */
+  const griddlePointerRef = useRef<number | null>(null);
   const [phase, setPhase] = useState<Phase>("intro");
   const [order, setOrder] = useState<OrderReport>(EMPTY_ORDER);
   const [held, setHeld] = useState<SauceId | null>(null);
@@ -974,34 +985,50 @@ export function LalengDemo() {
     engine.restart();
   }, []);
 
-  // The griddle itself: every step's gesture lands here and the engine decides what it means.
-  const griddleHandlers = useMemo(
-    () => ({
+  // The griddle itself: every step's gesture lands here and the engine decides what it means. The
+  // engine follows one pointer, so the first one down owns the gesture until it lifts.
+  const griddleHandlers = useMemo(() => {
+    const isOther = (event: ReactPointerEvent) => griddlePointerRef.current !== null && griddlePointerRef.current !== event.pointerId;
+    const release = (event: ReactPointerEvent) => {
+      if (griddlePointerRef.current !== event.pointerId) return;
+      griddlePointerRef.current = null;
+      engineRef.current?.pointerUp();
+    };
+    return {
       onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (griddlePointerRef.current !== null) return;
+        griddlePointerRef.current = event.pointerId;
         event.currentTarget.setPointerCapture(event.pointerId);
         engineRef.current?.pointerDown(event.clientX, event.clientY);
       },
       onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+        // With nothing pressed, a hovering mouse still carries the tool about.
+        if (isOther(event) || (griddlePointerRef.current === null && !event.isPrimary)) return;
         engineRef.current?.pointerMove(event.clientX, event.clientY);
       },
-      onPointerUp: () => engineRef.current?.pointerUp(),
-      onPointerCancel: () => engineRef.current?.pointerUp(),
-      onPointerEnter: () => engineRef.current?.pointerEnter(),
-      onPointerLeave: () => engineRef.current?.pointerLeave(),
-    }),
-    [],
-  );
+      onPointerUp: release,
+      onPointerCancel: release,
+      // Capture can go without an up, when the browser takes the pointer back; the gesture ends with it.
+      onLostPointerCapture: release,
+      onPointerEnter: (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (!isOther(event)) engineRef.current?.pointerEnter();
+      },
+      onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (!isOther(event)) engineRef.current?.pointerLeave();
+      },
+    };
+  }, []);
 
   const bowlDown = (id: ToppingId) => (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (phaseRef.current !== "fill") return;
+    if (phaseRef.current !== "fill" || dragRef.current) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current = { id, startX: event.clientX, startY: event.clientY, carrying: false };
+    dragRef.current = { id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, carrying: false };
   };
 
   const bowlMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const drag = dragRef.current;
     const engine = engineRef.current;
-    if (!drag || !engine) return;
+    if (!drag || !engine || drag.pointerId !== event.pointerId) return;
     if (!drag.carrying && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 10) {
       drag.carrying = true;
       engine.beginCarry(drag.id, drag.startX, drag.startY);
@@ -1012,14 +1039,23 @@ export function LalengDemo() {
   const bowlUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const drag = dragRef.current;
     const engine = engineRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
     dragRef.current = null;
-    if (!drag || !engine) return;
+    if (!engine) return;
     if (drag.carrying) {
       engine.endCarry(event.clientX, event.clientY);
     } else {
       const rect = event.currentTarget.getBoundingClientRect();
       engine.toggleTopping(drag.id, rect.left + rect.width / 2, rect.top + rect.height / 2);
     }
+  };
+
+  // A cancelled press chose nothing: the bowl stays as it was, and a handful in the air goes back.
+  const bowlCancel = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    if (drag.carrying) engineRef.current?.cancelCarry();
   };
 
   const bowlKey = (id: ToppingId) => (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -1070,7 +1106,7 @@ export function LalengDemo() {
                 onPointerDown={bowlDown(topping.id)}
                 onPointerMove={bowlMove}
                 onPointerUp={bowlUp}
-                onPointerCancel={bowlUp}
+                onPointerCancel={bowlCancel}
                 onClick={bowlKey(topping.id)}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- a fixed-size sprite, already the size it is shown at */}

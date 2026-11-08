@@ -76,6 +76,8 @@ const WRITE_LINE = 0.03;
 const LETTER_COOK_SECONDS = 6;
 
 const POUR_RATE = 0.8;
+/** The ladle pours over the cooking surface only, never onto the lip, held or tapped. */
+const POUR_REACH = 0.97;
 const AUTO_RAKE_SECONDS = 4.2;
 /** After this much of the first side has cooked, the prompt to flip appears. */
 const FLIP_READY = 0.62;
@@ -237,9 +239,6 @@ export class LalengEngine {
 
   private tossClock = 0;
 
-  /** for an item already on the crepe: its portion's number, so a second tap can take back the same pieces */
-  private readonly portions = new Map<ToppingId, number>();
-  private portionCount = 0;
   private readonly usedSauce = new Set<SauceId>();
   private heldBottle: SauceId | null = null;
   private drawing = false;
@@ -386,7 +385,12 @@ export class LalengEngine {
       loadMeshes(`${ASSET_ROOT}/meshes.bin`),
       new THREE.TextureLoader().loadAsync(`${ASSET_ROOT}/atlas.webp`),
     ]);
-    if (this.disposed) return;
+    if (this.disposed) {
+      // Unmounted while these were on their way: dispose() ran before they had an owner.
+      atlas.dispose();
+      for (const geometry of Object.values(meshes)) geometry.dispose();
+      return;
+    }
     this.meshLibrary = meshes;
     atlas.colorSpace = THREE.SRGBColorSpace;
     atlas.flipY = false;
@@ -589,7 +593,6 @@ export class LalengEngine {
     this.field.clear();
     this.fieldDirty = true;
     this.toppings?.clear();
-    this.portions.clear();
     this.usedSauce.clear();
     Object.assign(this.pose, restingPose());
     this.carrier.position.set(0, 0, 0);
@@ -745,7 +748,8 @@ export class LalengEngine {
     if (this.phase === "pour") {
       // A tap pours the whole ladle where it landed rather than a mean little drip.
       const held = this.clock - this.pressClock;
-      if (held < 0.22 && this.ladleLeft > 0.6) {
+      const onSurface = Math.hypot(this.pressStartX, this.pressStartY) < POUR_REACH;
+      if (held < 0.22 && this.ladleLeft > 0.6 && onSurface) {
         this.autoPour = true;
         this.autoPourClock = 0;
         this.autoPourX = this.pressStartX;
@@ -793,25 +797,24 @@ export class LalengEngine {
     return [this.plannedFlat.x, this.plannedFlat.y];
   }
 
-  /** A tap on a bowl: its whole portion goes on in a designed ring, and a second tap takes it back. */
+  /**
+   * A tap on a bowl: its whole portion goes on in a designed ring, and a second tap takes every
+   * piece of that topping back, a handful dropped by hand included. The bill charges for whatever
+   * is on the crepe, so the tap has to be able to clear all of it.
+   */
   toggleTopping(id: ToppingId, clientX: number, clientY: number): boolean {
     if (this.phase !== "fill" || !this.toppings) return false;
     const fromX = this.toWorldX(clientX);
     const fromY = this.toWorldY(clientY);
     const instant = this.options.reducedMotion;
-    const existing = this.portions.get(id);
-    if (existing !== undefined) {
-      this.toppings.removePortion(id, existing, fromX, fromY, instant);
-      this.portions.delete(id);
+    const wasOn = this.toppings.has(id);
+    if (wasOn) {
+      this.toppings.removeKind(id, fromX, fromY, instant);
     } else {
-      this.portionCount += 1;
-      const portion = this.portionCount;
-      this.portions.set(id, portion);
       const radius = Math.max(this.measure.radius, 0.3);
       const { centerX, centerY } = this.measure;
       this.toppings.addPortion(
         id,
-        portion,
         portionSlots(id),
         fromX,
         fromY,
@@ -821,7 +824,7 @@ export class LalengEngine {
     }
     this.reportOrder();
     this.wake();
-    return !existing;
+    return !wasOn;
   }
 
   /** A drag out of a bowl: a handful goes wherever it is dropped, unarranged. */
@@ -855,10 +858,25 @@ export class LalengEngine {
     this.wake();
   }
 
-  /** Picks a bottle up to draw with, or puts it down with null. */
+  /** A carry the browser cancelled, by a system gesture or a palm: the handful goes back to its bowl. */
+  cancelCarry() {
+    if (!this.carryKind || !this.toppings) return;
+    this.toppings.endCarry(null, this.carryBackX, this.carryBackY);
+    this.carryKind = null;
+    this.reportOrder();
+    this.wake();
+  }
+
+  /**
+   * Picks a bottle up to draw with, or puts it down with null. During the shop's drizzle the page
+   * shows the drizzle's bottle as the one in hand, so a pick is read against that and takes over:
+   * the drizzle stops where it got to. Left running, it handed back the old bottle when it ended.
+   */
   pickBottle(sauce: SauceId | null) {
     if (this.phase !== "fill" && sauce !== null) return;
-    this.heldBottle = this.heldBottle === sauce ? null : sauce;
+    const inHand = this.drizzle ? this.drizzle.sauce : this.heldBottle;
+    this.drizzle = null;
+    this.heldBottle = inHand === sauce ? null : sauce;
     if (this.heldBottle) {
       const { body, cap } = SAUCE_BY_ID[this.heldBottle];
       this.bottle?.paint(body, cap);
@@ -1052,7 +1070,7 @@ export class LalengEngine {
   private simulatePour(dt: number) {
     const { field } = this;
     if (this.autoPour) this.autoPourClock += dt;
-    const pouring = (this.autoPour || (this.pressed && Math.hypot(this.pointerX, this.pointerY) < 0.97)) && this.ladleLeft > 0;
+    const pouring = (this.autoPour || (this.pressed && Math.hypot(this.pointerX, this.pointerY) < POUR_REACH)) && this.ladleLeft > 0;
     if (pouring) {
       const amount = Math.min(dt * POUR_RATE, this.ladleLeft);
       const [x, y] = this.pourPoint();
@@ -1480,9 +1498,12 @@ export class LalengEngine {
         if (this.autoScript < script.length && beat > 0.5 + this.autoScript * 0.75) {
           const id = script[this.autoScript];
           this.autoScript += 1;
-          const bowl = document.querySelector<HTMLElement>(`[data-bowl="${id}"]`);
-          const rect = bowl?.getBoundingClientRect();
-          this.toggleTopping(id, rect ? rect.left + rect.width / 2 : 0, rect ? rect.top + rect.height / 2 : this.height);
+          // A visitor can add a fruit while the shop works; a toggle would take theirs back off.
+          if (!this.toppings?.has(id)) {
+            const bowl = document.querySelector<HTMLElement>(`[data-bowl="${id}"]`);
+            const rect = bowl?.getBoundingClientRect();
+            this.toggleTopping(id, rect ? rect.left + rect.width / 2 : 0, rect ? rect.top + rect.height / 2 : this.height);
+          }
         } else if (this.autoScript === script.length && beat > 3.9) {
           this.autoScript += 1;
           this.drizzleFor("chocolate");
@@ -1641,7 +1662,7 @@ export class LalengEngine {
     this.sheet.dispose();
     this.steam.dispose();
     this.toppings?.dispose();
-    this.bottle?.dispose();
+    for (const tool of [this.ladle, this.rake, this.spatula, this.scraper, this.bottle]) tool?.dispose();
     this.sleeve?.dispose();
     this.atlas?.dispose();
     for (const material of this.materials) material.dispose();

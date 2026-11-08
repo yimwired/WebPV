@@ -1,16 +1,20 @@
 // /labs/laleng: the page claims that the griddle writes its own name and browns it; that the
-// ladle pours only while held, and a tap pours it all where it landed; that the rake spreads
-// the batter without making any more of it, and that a careless rake gives a worse crepe than
-// a careful one; that a sweep across the counter selects nothing the browser could then drag
-// off mid-stroke; that a press on the crepe tosses it over; that a bowl tapped adds its price to
-// the bill and tapped again takes it off, and that a handful dragged out lands where it is
-// dropped; that a bottle draws sauce and the bill charges for it; that a short fold or roll
+// ladle pours only while held and only over the griddle, never its lip, and a tap pours it all
+// where it landed; that the rake spreads the batter without making any more of it, and that a
+// careless rake gives a worse crepe than a careful one; that a sweep across the counter selects
+// nothing the browser could then drag off mid-stroke; that a press on the crepe tosses it over;
+// that a bowl tapped adds its price to the bill and tapped again takes it off, that a handful
+// dragged out lands where it is dropped and comes off with a tap like any other, and that a
+// touch the browser cancels on a bowl changes nothing; that a bottle draws sauce and the bill
+// charges for it, and one picked during a drizzle stays in hand; that a short fold or roll
 // springs back and a long one finishes; that the finished cone fits on the screen beside or
-// above the bill, turns under a drag, and lets the loop sleep; that the bill reports what the
-// griddle measured and the stamp says who did the work; that "again" starts a clean crepe on
-// the next slip; that the shop can run the whole thing alone; that every step has a keyboard
-// path; that reduced motion and a browser without WebGL2 are both looked after; and that all of
-// it holds with real touches on a phone and at every window size listed below.
+// above the bill, turns under a drag from its far side too, and lets the loop sleep; that the
+// bill reports what the griddle measured and the stamp says who did the work; that "again"
+// starts a clean crepe on the next slip; that the shop can run the whole thing alone without
+// taking off a fruit the visitor added; that every step has a keyboard path, and folding in the
+// middle of a drizzle still lets the loop sleep; that reduced motion and a browser without WebGL2
+// are both looked after; and that all of it holds with real touches on a phone and at every
+// window size listed below.
 //
 // The canvas has no DOM to query, so state is read through `window.__laleng`. Gestures are real
 // input: the mouse on a desktop, Input.dispatchTouchEvent on a phone, because page.mouse on a
@@ -87,6 +91,8 @@ function makeHand(page, cdp) {
       down: (x, y) => send("touchStart", [{ x, y }]),
       move: (x, y) => send("touchMove", [{ x, y }]),
       up: () => send("touchEnd", []),
+      /** The browser taking the touch back, as it does for a system gesture or a resting palm. */
+      cancel: () => send("touchCancel", []),
     };
   }
   return {
@@ -222,6 +228,12 @@ async function handMadeRun(session, label) {
   const asleepAtPour = await until(page, (s) => s.asleep, 4000);
   check(`${label}: nothing to draw while waiting for the pour`, Boolean(asleepAtPour));
 
+  // The lip is not the griddle: a tap there once poured the whole ladle onto the rim.
+  await pressGriddle(session, 0.7, 0.7);
+  await page.waitForTimeout(600);
+  const lipTapped = await state(page);
+  check(`${label}: a tap on the griddle's lip pours nothing`, lipTapped.ladle === 1 && lipTapped.live.area === 0, `ladle ${lipTapped.ladle.toFixed(2)}, area ${lipTapped.live.area.toFixed(3)}`);
+
   // The ladle pours only while held.
   const { stage } = pourReady;
   const [cx, cy] = toScreen(stage, 0.02, 0);
@@ -305,6 +317,25 @@ async function handMadeRun(session, label) {
   check(`${label}: tapped again it comes back off`, (await total(page, touch)) === start, `total ${await total(page, touch)}`);
   await page.waitForTimeout(700);
 
+  // A touch the browser cancels chose nothing: no tap, and no handful dropped where the finger was.
+  if (touch) {
+    const mangoBox = await rect(bowl(page, "mango"));
+    const [mangoX, mangoY] = [mangoBox.left + mangoBox.width / 2, mangoBox.top + mangoBox.height / 2];
+    await session.hand.down(mangoX, mangoY);
+    await page.waitForTimeout(60);
+    await session.hand.cancel();
+    await page.waitForTimeout(300);
+    check(`${label}: a cancelled touch on a bowl adds nothing`, (await total(page, touch)) === start, `total ${await total(page, touch)}`);
+    await session.hand.down(mangoX, mangoY);
+    for (let i = 1; i <= 8; i++) {
+      await session.hand.move(mangoX, mangoY - i * 10);
+      await page.waitForTimeout(16);
+    }
+    await session.hand.cancel();
+    await page.waitForTimeout(700);
+    check(`${label}: and a cancelled handful goes back to its bowl`, (await total(page, touch)) === start, `total ${await total(page, touch)}`);
+  }
+
   // A handful dragged out of a bowl lands where it is dropped.
   const blueberry = await priceOf(page, "blueberry");
   const bowlBox = await rect(bowl(page, "blueberry"));
@@ -322,8 +353,12 @@ async function handMadeRun(session, label) {
   await session.hand.up();
   await page.waitForTimeout(500);
   check(`${label}: a dragged handful goes on the bill`, (await total(page, touch)) === start + blueberry, `total ${await total(page, touch)}`);
+  // A handful belongs to no portion, and its bowl once could not take it back while the bill charged for it.
+  await tap(session, bowl(page, "blueberry"));
+  await page.waitForTimeout(500);
+  check(`${label}: tapped, the handful comes back off`, (await total(page, touch)) === start, `total ${await total(page, touch)}`);
 
-  for (const id of ["strawberry", "banana", "cream", "mango", "threads"]) {
+  for (const id of ["strawberry", "banana", "blueberry", "cream", "mango", "threads"]) {
     await tap(session, bowl(page, id));
     await page.waitForTimeout(220);
   }
@@ -347,6 +382,20 @@ async function handMadeRun(session, label) {
   check(`${label}: the bottle draws sauce`, sauced.chocolate > noSauce.chocolate + 0.001, `amount ${sauced.chocolate.toFixed(4)}`);
   check(`${label}: the bill charges for it`, (await total(page, touch)) > beforeSauce, `total ${await total(page, touch)}`);
   await tap(session, bottle);
+
+  // A bottle picked while the shop drizzles takes over. The drizzle used to hand its own bottle
+  // back when it ended, and the page showed nothing in hand while the next press drew sauce.
+  if (!touch) {
+    await bottle.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.querySelector(".ll-bottle-pick[aria-pressed='true']") !== null, null, { timeout: 3000 });
+    const milk = page.getByRole("button", { name: /หยิบขวดนมข้น/ });
+    await tap(session, milk);
+    await page.waitForTimeout(2000);
+    check(`${label}: a bottle picked mid-drizzle stays in hand`, (await milk.getAttribute("aria-pressed")) === "true");
+    await tap(session, milk);
+    await page.waitForTimeout(200);
+  }
   await shoot(page, `${label}-filled`);
 
   // A short fold springs back; a long one finishes.
@@ -391,9 +440,15 @@ async function handMadeRun(session, label) {
 
   await checkFinishFits(session, label);
 
-  // It turns under a drag, then the page can sleep.
+  // It turns under a drag, then the page can sleep. The drag starts on the left of the cone's
+  // mouth: on a wide screen the cone stands left of the griddle, whose round hit area once left
+  // that side deaf.
   const beforeSpin = done.spin;
-  const [spinX, spinY] = [done.cone.tip.x, (done.cone.top.y + done.cone.tip.y) / 2];
+  const { tip, left } = done.cone;
+  const spinX = tip.x - (tip.x - left.x) * 0.6;
+  const spinY = left.y + (tip.y - left.y) * 0.15;
+  const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className, [spinX, spinY]);
+  check(`${label}: the cone's left side takes the drag`, under === "ll-hit", under);
   await session.hand.down(spinX, spinY);
   for (let i = 1; i <= 16; i++) {
     await session.hand.move(spinX + i * 6, spinY);
@@ -447,8 +502,11 @@ async function pressLink(page, name) {
   await page.keyboard.press("Enter");
 }
 
-/** Every step by keyboard, every bowl and bottle on the order when `everything` is set. */
-async function keyboardRun(session, label, { everything = false } = {}) {
+/**
+ * Every step by keyboard, every bowl and bottle on the order when `everything` is set. With
+ * `foldMidDrizzle` the fold is asked for while the first bottle is still drizzling.
+ */
+async function keyboardRun(session, label, { everything = false, foldMidDrizzle = false } = {}) {
   const { page } = session;
   await ready(page);
   await pressLink(page, "หยิบกระบวย");
@@ -475,10 +533,13 @@ async function keyboardRun(session, label, { everything = false } = {}) {
     await bottles.nth(i).focus();
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelector(".ll-bottle-pick[aria-pressed='true']") !== null, null, { timeout: 3000 }).catch(() => undefined);
+    if (foldMidDrizzle) break;
     await page.waitForFunction(() => document.querySelector(".ll-bottle-pick[aria-pressed='true']") === null, null, { timeout: 8000 });
   }
-  await page.waitForTimeout(800);
-  await shoot(page, `${label}-filled`);
+  if (!foldMidDrizzle) {
+    await page.waitForTimeout(800);
+    await shoot(page, `${label}-filled`);
+  }
 
   await pressLink(page, "พับได้เลย");
   await phaseIs(page, "fold", 3000);
@@ -551,6 +612,17 @@ async function runShop() {
   const { page } = session;
   await ready(page);
   await page.getByRole("button", { name: "ให้ร้านทำให้ดู" }).click();
+
+  // A visitor who adds a fruit before the shop reaches it keeps it: the shop's own tap on that
+  // bowl used to take it straight back off.
+  await phaseIs(page, "fill", 60000);
+  await tap(session, bowl(page, "strawberry"));
+  const addedFirst = await bowl(page, "strawberry").getAttribute("aria-pressed");
+  await page.waitForTimeout(1500);
+  const strawberryLater = await bowl(page, "strawberry").getAttribute("aria-pressed");
+  const bananaLater = await bowl(page, "banana").getAttribute("aria-pressed");
+  check("shop: keeps the fruit a visitor added", strawberryLater === "true" && bananaLater === "true", `strawberry ${addedFirst} then ${strawberryLater}, banana ${bananaLater}`);
+
   await phaseIs(page, "done", 60000);
   await page.waitForTimeout(2600);
   await shoot(page, "shop-done");
@@ -567,9 +639,13 @@ async function runShop() {
 
 async function runKeyboard() {
   const session = await open();
-  await keyboardRun(session, "keyboard");
+  await keyboardRun(session, "keyboard", { foldMidDrizzle: true });
   const { page } = session;
   check("keyboard: every step has a path", (await state(page)).phase === "done");
+  // A drizzle cut short by the fold once stayed running for good, and kept the loop awake.
+  const slept = await until(page, (s) => s.asleep, 15000);
+  check("keyboard: folded mid-drizzle, the loop still sleeps at the end", Boolean(slept));
+  check("keyboard: and the bottle is back in its place", (await page.locator(".ll-bottle-pick[aria-pressed='true']").count()) === 0);
   await pressLink(page, "ละเลงอีกแผ่น");
   await phaseIs(page, "pour", 4000);
   check("keyboard: and again", true);

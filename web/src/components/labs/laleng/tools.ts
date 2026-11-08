@@ -57,6 +57,17 @@ abstract class Tool {
   readonly goal = new THREE.Vector3();
   active = false;
   readonly at = WINGS.clone();
+  /** geometry this tool built for itself; the shared mesh library is the engine's to free */
+  private readonly built: THREE.BufferGeometry[] = [];
+
+  protected own<T extends THREE.BufferGeometry>(geometry: T): T {
+    this.built.push(geometry);
+    return geometry;
+  }
+
+  dispose() {
+    for (const geometry of this.built) geometry.dispose();
+  }
 
   protected glide(dt: number, instant: boolean) {
     const goal = this.active ? this.goal : WINGS;
@@ -101,14 +112,14 @@ export class Ladle extends Tool {
     this.addPart(meshes.ladleBowl, steel, this.tiltFrame);
     this.addPart(meshes.ladleHandle, steel, this.tiltFrame);
     // A long wooden grip off the end of the steel, or a tipped ladle's handle stops short in mid-griddle.
-    const gripGeometry = new THREE.CapsuleGeometry(0.036, 2.2, 4, 10);
+    const gripGeometry = this.own(new THREE.CapsuleGeometry(0.036, 2.2, 4, 10));
     gripGeometry.rotateZ(Math.PI / 2);
     const gripPart = this.addPart(gripGeometry, grip, this.tiltFrame);
     gripPart.position.set(2.42, 0, 0.72);
     gripPart.rotation.y = -0.28;
 
     // Darker towards the rim, where the batter meets the steel, or it reads as a lid.
-    const surface = new THREE.RingGeometry(0.001, 1, 40, 6);
+    const surface = this.own(new THREE.RingGeometry(0.001, 1, 40, 6));
     const rings = surface.attributes.position;
     const shades = new Float32Array(rings.count * 3);
     for (let i = 0; i < rings.count; i++) {
@@ -118,7 +129,7 @@ export class Ladle extends Tool {
     surface.setAttribute("color", new THREE.BufferAttribute(shades, 3));
     this.surface = new THREE.Mesh(surface, batter);
     this.surface.frustumCulled = false;
-    const streamGeometry = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
+    const streamGeometry = this.own(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true));
     streamGeometry.rotateX(Math.PI / 2);
     streamGeometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(streamGeometry.attributes.position.count * 3).fill(1), 3));
     this.stream = new THREE.Mesh(streamGeometry, batter);
@@ -228,10 +239,10 @@ export class Spatula extends Tool {
 export class Scraper extends Tool {
   constructor(steel: THREE.Material, grip: THREE.Material) {
     super();
-    const plate = new THREE.BoxGeometry(1.9, 0.14, 0.012);
+    const plate = this.own(new THREE.BoxGeometry(1.9, 0.14, 0.012));
     plate.translate(0, 0, 0.012);
     this.addPart(plate, steel);
-    const handle = new THREE.CapsuleGeometry(0.035, 1.5, 4, 10);
+    const handle = this.own(new THREE.CapsuleGeometry(0.035, 1.5, 4, 10));
     handle.translate(0, -0.9, 0.09);
     this.addPart(handle, grip);
   }
@@ -268,7 +279,8 @@ export class Bottle extends Tool {
     this.group.position.copy(this.at);
   }
 
-  dispose() {
+  override dispose() {
+    super.dispose();
     this.bodyMaterial.dispose();
     this.capMaterial.dispose();
   }

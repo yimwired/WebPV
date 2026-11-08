@@ -36,17 +36,22 @@ export class StallSound {
       peak.type = "peaking";
       peak.frequency.value = 6800;
       peak.gain.value = 7;
-      this.sizzleGain = context.createGain();
-      this.sizzleGain.gain.value = 0;
+      // The swell scales the sizzle rather than adding to it, so a level of 0 is silence. Added
+      // to the level's own gain, it went on hissing with the sound switched off.
+      const swellGain = context.createGain();
+      swellGain.gain.value = 1;
       const swell = context.createOscillator();
       swell.frequency.value = 0.37;
       const swellDepth = context.createGain();
-      swellDepth.gain.value = 0.012;
+      swellDepth.gain.value = 0.34;
       swell.connect(swellDepth);
-      swellDepth.connect(this.sizzleGain.gain);
+      swellDepth.connect(swellGain.gain);
+      this.sizzleGain = context.createGain();
+      this.sizzleGain.gain.value = 0;
       source.connect(high);
       high.connect(peak);
-      peak.connect(this.sizzleGain);
+      peak.connect(swellGain);
+      swellGain.connect(this.sizzleGain);
       this.sizzleGain.connect(this.master);
       source.start();
       swell.start();
