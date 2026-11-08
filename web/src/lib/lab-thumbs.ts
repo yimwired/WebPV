@@ -13,6 +13,7 @@ export const labThumbVersions: Record<string, string> = {
   "ember": "b55a91f6",
   "gaze": "08561ff6",
   "kiln": "db51d354",
+  "laleng": "11eb4484",
   "longtail": "62cbe6e2",
   "loom": "ddeaa10e",
   "luxe": "52ec1909",

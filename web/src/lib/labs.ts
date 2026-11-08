@@ -58,6 +58,26 @@ export function labBySlug(slug: string): Lab {
 
 export const labs: Lab[] = [
   {
+    slug: "laleng",
+    name: "Laleng",
+    vibe: "Thai market stall, cook it yourself",
+    description:
+      "A made-up crepe stall where the visitor does the cooking. Pour from the ladle and rake the batter out on a griddle that simulates it, so it goes where it is pushed and stays as thick as it was left. Toss it, tap the bowls to lay the toppings in rings, draw on it with a sauce bottle, then fold and roll it into a cone. The bill at the end says how round it came out.",
+    accent: "#a81f19",
+    preview: { from: "#c6c9bc", to: "#2a1a12" },
+    bestFor: "Food stalls, cafes, dessert shops, anything ordered by building it",
+    kind: "Crepe stall",
+    th: {
+      bestFor: "ร้านอาหาร คาเฟ่ ของหวาน ร้านที่ลูกค้าเลือกส่วนผสมเอง",
+      kind: "ร้านเครป",
+      vibe: "เครปตลาด ละเลงเอง",
+      description:
+        "ร้านเครปสมมติที่ยกกระทะให้คนดูทำเอง เทแป้งจากกระบวย ลากไม้ละเลงแล้วแป้งไหลตามมือ หนาตรงไหนก็หนาตรงนั้น ตวัดพลิก แตะถ้วยวางหน้า เอาขวดซอสเขียนชื่อ แล้วม้วนเป็นกรวย บิลท้ายแผ่นบอกว่ากลมกี่เปอร์เซ็นต์",
+      buildTime: "สามถึงห้าสัปดาห์ งานหลักคือแป้งที่ไหลได้กับฉาก 3D",
+    },
+    buildTime: "Three to five weeks, the batter simulation and the 3D are the work",
+  },
+  {
     slug: "thock",
     name: "Thock",
     vibe: "Keycaps, raw WebGL2",
@@ -381,26 +401,6 @@ export const labs: Lab[] = [
 //  เก็บไว้ดูเอง ลูกค้าหาไม่เจอแต่เปิดตรงได้
 // ─────────────────────────────────────────────────────────────
 export const archivedLabs: Lab[] = [
-  {
-    slug: "laleng",
-    name: "Laleng",
-    vibe: "Thai market stall, cook it yourself",
-    description:
-      "A made-up crepe stall where the visitor does the cooking. Pour from the ladle and rake the batter out on a griddle that simulates it, so it goes where it is pushed and stays as thick as it was left. Toss it, tap the bowls to lay the toppings in rings, draw on it with a sauce bottle, then fold and roll it into a cone. The bill at the end says how round it came out.",
-    accent: "#a81f19",
-    preview: { from: "#c6c9bc", to: "#2a1a12" },
-    bestFor: "Food stalls, cafes, dessert shops, anything ordered by building it",
-    kind: "Crepe stall",
-    th: {
-      bestFor: "ร้านอาหาร คาเฟ่ ของหวาน ร้านที่ลูกค้าเลือกส่วนผสมเอง",
-      kind: "ร้านเครป",
-      vibe: "เครปตลาด ละเลงเอง",
-      description:
-        "ร้านเครปสมมติที่ยกกระทะให้คนดูทำเอง เทแป้งจากกระบวย ลากไม้ละเลงแล้วแป้งไหลตามมือ หนาตรงไหนก็หนาตรงนั้น ตวัดพลิก แตะถ้วยวางหน้า เอาขวดซอสเขียนชื่อ แล้วม้วนเป็นกรวย บิลท้ายแผ่นบอกว่ากลมกี่เปอร์เซ็นต์",
-      buildTime: "สามถึงห้าสัปดาห์ งานหลักคือแป้งที่ไหลได้กับฉาก 3D",
-    },
-    buildTime: "Three to five weeks, the batter simulation and the 3D are the work",
-  },
   {
     slug: "deed",
     name: "Deed",

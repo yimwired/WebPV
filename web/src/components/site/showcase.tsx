@@ -29,6 +29,7 @@ function CategoryCard({ category }: { category: ResolvedCategory }) {
   const lead = category.labs[0];
   const cheapest = category.packages[0].tier;
   const count = category.labs.length;
+  const fourUp = count > 3;
 
   const specs = [
     { label: t.showcase.stats.from, value: `฿${currentPrice(cheapest)}` },
@@ -103,7 +104,8 @@ function CategoryCard({ category }: { category: ResolvedCategory }) {
       <div className="border-line mt-8 grid gap-8 border-t pt-7 lg:grid-cols-[1.25fr_1fr]">
         <div>
           <h4 className="text-[17px] font-medium">{t.showcase.examples}</h4>
-          <ul className="mt-4 grid grid-cols-3 gap-3">
+          {/* Four examples share one row: a fourth wrapping alone reads as left over. */}
+          <ul className={cn("mt-4 grid", fourUp ? "grid-cols-4 gap-2 sm:gap-3" : "grid-cols-3 gap-3")}>
             {category.labs.map((lab) => (
               <li key={lab.slug}>
                 <Link
@@ -116,7 +118,13 @@ function CategoryCard({ category }: { category: ResolvedCategory }) {
                     sizes="(max-width: 640px) 33vw, 220px"
                     className="aspect-[4/5] transition-transform duration-500 group-hover:scale-[1.03]"
                   />
-                  <span className="bg-card text-foreground absolute bottom-2 left-2 rounded-full px-2.5 py-1 text-[12px] font-medium">
+                  <span
+                    className={cn(
+                      "bg-card text-foreground absolute rounded-full py-1 text-[12px] font-medium",
+                      // four tiles on a 390px phone are 73px each, too narrow for the full padding
+                      fourUp ? "bottom-1.5 left-1.5 px-2 sm:bottom-2 sm:left-2 sm:px-2.5" : "bottom-2 left-2 px-2.5",
+                    )}
+                  >
                     {lab.name}
                   </span>
                 </Link>

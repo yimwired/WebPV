@@ -28,7 +28,7 @@ export interface ShowcaseCategory {
 export const showcaseCategories: ShowcaseCategory[] = [
   {
     id: "food",
-    labs: ["counter", "ember", "meeple"],
+    labs: ["counter", "ember", "meeple", "laleng"],
     packages: [
       { tier: "quick", lab: "counter" },
       { tier: "business", lab: "ember" },
