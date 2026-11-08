@@ -99,6 +99,30 @@ const PREPARE = {
       }),
     );
   },
+  // Laleng opens on an empty griddle. The card is the shop's own crepe with the
+  // fruit laid out and the chocolate on, the frame the Fastwork still uses, so
+  // the shop's clock is stepped by hand from the moment the bowls open: the
+  // window before the fold is under a second wide.
+  laleng: async (page) => {
+    await page.waitForFunction(() => window.__laleng?.snapshot().ready, null, { timeout: 20000 });
+    await page.getByRole("button", { name: "ให้ร้านทำให้ดู" }).click();
+    await page.waitForFunction(() => window.__laleng.snapshot().phase === "fill", null, { timeout: 90000 });
+    await page.evaluate(() => {
+      const engine = window.__laleng;
+      engine.freezeForTesting();
+      // The sauce keeps settling by less than a millionth of itself after the
+      // drizzle ends; 30 flat steps is what the bottle needs to leave the frame.
+      let last = 0;
+      let flat = 0;
+      for (let step = 0; step < 900 && flat < 30; step += 1) {
+        engine.advance(1 / 60);
+        const chocolate = engine.field.sauceAmount(0);
+        flat = chocolate > 0 && chocolate - last < chocolate * 1e-6 ? flat + 1 : 0;
+        last = chocolate;
+      }
+      engine.renderNow();
+    });
+  },
   // Thock types T-H-O-C-K by itself once its legends are printed, and every
   // press sends a wave round the ball. Wait for the last one to die away, so
   // the card is the ball at rest and not one frame of a ripple.

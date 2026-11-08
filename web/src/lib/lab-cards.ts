@@ -14,6 +14,7 @@ export const labCardVersions: Record<string, string> = {
   "ember": "34797084",
   "gaze": "e6786eca",
   "kiln": "46a5f8d0",
+  "laleng": "8d6ba8a3",
   "longtail": "b0a3dd59",
   "loom": "e2f64a50",
   "luxe": "30cc10c0",

@@ -87,7 +87,7 @@ export const Bill = memo(function Bill({ order, finished, dateText, slip }: Bill
         ))}
         {order.sauces.map((id) => (
           <li key={id}>
-            <span>ราด{SAUCE_BY_ID[id].name.replace("ซอส", "")}</span>
+            <span>ราด{SAUCE_BY_ID[id].name}</span>
             <span>{SAUCE_BY_ID[id].price}</span>
           </li>
         ))}

@@ -47,7 +47,7 @@ export const TOPPINGS: readonly Topping[] = [
 export const SAUCES: readonly Sauce[] = [
   { id: "chocolate", channel: 0, name: "ช็อกโกแลต", price: 5, body: "#2f1408", cap: "#231008" },
   { id: "milk", channel: 1, name: "นมข้น", price: 5, body: "#f0e4c8", cap: "#fff6e2" },
-  { id: "berry", channel: 2, name: "ซอสสตรอว์เบอร์รี", price: 5, body: "#a50f1b", cap: "#d11c26" },
+  { id: "berry", channel: 2, name: "สตรอว์เบอร์รี", price: 5, body: "#a50f1b", cap: "#d11c26" },
 ];
 
 export const TOPPING_BY_ID = Object.fromEntries(TOPPINGS.map((t) => [t.id, t])) as Record<ToppingId, Topping>;
