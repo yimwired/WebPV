@@ -1,7 +1,8 @@
 // /labs/laleng: the page claims that the griddle writes its own name and browns it; that the
 // ladle pours only while held, and a tap pours it all where it landed; that the rake spreads
 // the batter without making any more of it, and that a careless rake gives a worse crepe than
-// a careful one; that a press on the crepe tosses it over; that a bowl tapped adds its price to
+// a careful one; that a sweep across the counter selects nothing the browser could then drag
+// off mid-stroke; that a press on the crepe tosses it over; that a bowl tapped adds its price to
 // the bill and tapped again takes it off, and that a handful dragged out lands where it is
 // dropped; that a bottle draws sauce and the bill charges for it; that a short fold or roll
 // springs back and a long one finishes; that the finished cone fits on the screen beside or
@@ -239,6 +240,22 @@ async function handMadeRun(session, label) {
   await phaseIs(page, "spread", 8000);
   await session.hand.up();
 
+  // A sweep from the empty corner across the bowls used to select them and the canvas, and the
+  // next stroke on the griddle then dragged that selection off as a picture while the browser
+  // cancelled the rake (Film, 2026-11-08). A mouse selects; a finger on a phone does not.
+  if (!touch) {
+    await page.evaluate(() => {
+      window.__nativeDrags = 0;
+      document.addEventListener("dragstart", () => (window.__nativeDrags += 1), true);
+    });
+    const [gx, gy] = toScreen(stage, 0, 0);
+    await session.hand.down(6, 6);
+    for (let i = 1; i <= 30; i += 1) await session.hand.move(6 + (gx - 6) * (i / 30), 6 + (gy - 6) * (i / 30));
+    await session.hand.up();
+    const selected = await page.evaluate(() => getSelection().toString().trim());
+    check(`${label}: a sweep across the counter selects nothing`, selected === "", selected.slice(0, 40));
+  }
+
   // The rake.
   await page.waitForTimeout(250);
   const before = await state(page);
@@ -247,6 +264,10 @@ async function handMadeRun(session, label) {
   await shoot(page, `${label}-raking`);
   await drag(session, path.slice(70));
   const after = await state(page);
+  if (!touch) {
+    const drags = await page.evaluate(() => window.__nativeDrags);
+    check(`${label}: and no stroke after it gets dragged off as a picture`, drags === 0, `${drags} native drags`);
+  }
   check(`${label}: the rake spreads it out`, after.live.radius > before.live.radius * 1.5, `radius ${before.live.radius.toFixed(2)} to ${after.live.radius.toFixed(2)}`);
   check(`${label}: and thins it`, after.live.thickness < before.live.thickness * 0.5, `${before.live.thickness.toFixed(2)} to ${after.live.thickness.toFixed(2)}`);
   const beforeVolume = before.live.area * before.live.thickness;

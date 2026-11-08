@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type DragEvent as ReactDragEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { Volume2, VolumeX } from "lucide-react";
 
 import { Bill, orderTotal } from "./bill";
@@ -16,6 +25,9 @@ declare global {
 
 const ASSETS = "/lab-assets/laleng";
 const NARROW = "(max-width: 699px), (max-aspect-ratio: 23/20)";
+
+/** Every gesture in the stall belongs to the engine: a browser drag would cancel the pointer mid-stroke. */
+const refuseNativeDrag = (event: ReactDragEvent) => event.preventDefault();
 
 const PROMPTS: Record<Phase, { say: string; skip?: string }> = {
   intro: { say: "" },
@@ -88,6 +100,12 @@ html:has(.ll-root), html:has(.ll-root) body {
   background-image: url(${ASSETS}/terrazzo.webp);
   background-size: 512px 512px;
   font-family: var(--font-laleng-print), system-ui, sans-serif;
+  /* Nothing here is text to copy. A drag that starts on the counter used to select the bowls and
+     the canvas, and the next stroke on the griddle then carried that selection off as a picture
+     while the browser cancelled the rake or the sauce under it. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .ll-vignette {
   position: absolute;
@@ -1017,7 +1035,13 @@ export function LalengDemo() {
     phase === "pour" || phase === "spread" || phase === "flip" || phase === "fold" || (phase === "fill" && held !== null);
 
   return (
-    <div ref={rootRef} className="ll-root" data-phase={phase} data-tool={toolInHand ? "on" : "off"}>
+    <div
+      ref={rootRef}
+      className="ll-root"
+      data-phase={phase}
+      data-tool={toolInHand ? "on" : "off"}
+      onDragStart={refuseNativeDrag}
+    >
       <style>{LALENG_CSS}</style>
       <div className="ll-vignette" />
       {/* eslint-disable-next-line @next/next/no-img-element -- laid out by the engine's own numbers, in step with the canvas */}
