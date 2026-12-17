@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Google_Sans, Playpen_Sans_Thai } from "next/font/google";
+import Script from "next/script";
 import { LocaleProvider } from "@/lib/i18n";
 import { MotionProvider } from "@/components/site/motion-provider";
 import "./globals.css";
@@ -114,6 +115,13 @@ export default function RootLayout({
         <LocaleProvider>
           <MotionProvider>{children}</MotionProvider>
         </LocaleProvider>
+        {/* Cloudflare Web Analytics: page views without cookies, so no consent
+            banner. The site lives on workers.dev, not a proxied zone, so
+            Cloudflare cannot inject this itself. Loads after hydration. */}
+        <Script
+          src="https://static.cloudflareinsights.com/beacon.min.js"
+          data-cf-beacon='{"token": "7fc38bbff0974ee3aa30de42be70fa77"}'
+        />
       </body>
     </html>
   );
